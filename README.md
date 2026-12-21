@@ -61,8 +61,14 @@ The best way to use them is as a **Human-in-the-Loop** workflow:
 This turns a standard log file into an interactive, rich-media conversation.
 
 ## How it Works
-
 `taupy` operates directly on the filesystem, mirroring the logic of the Taubi backend:
 - **Messages**: All communication is stored in a plain text file (`messages.txt`). Each entry follows a strict format: `[YYYY-MM-DD HH:MM:SS] Sender: Message`.
 - **Media**: Any file sent via `sendFile` or `sendPlot` is stored in a dedicated folder named `<chat-name>-media`. 
 - **Linking**: In the `messages.txt` file, files are represented by a special `FILE:filename` token, which the Taubi GUI recognizes to render file bubbles or image previews.
+
+## 🤝 Credits & Collaboration
+This project is a collaborative effort between the vision and guiding hand of the human creator and **Hermes**, an AI agent developed by Nous Research.
+
+- **The User** provided the concept, the core requirements, the final verification, and the overall direction.
+- **Hermes** handled the technical architecture, the implementation in Rust and Python, debugging, and the automation of the build and release pipelines.
+
