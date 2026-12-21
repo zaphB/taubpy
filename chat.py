@@ -28,6 +28,9 @@ class Chat:
             self.root.mkdir(parents=True, exist_ok=True)
         if not self.messages_file.exists():
             self.messages_file.touch()
+        
+        # Track the last read line index to allow receiving multiple new messages
+        self.last_read_line = 0
 
     def _get_media_dir(self) -> Path:
         # Logic mirrored from Rust: sanitized chat name + "-media"
@@ -91,41 +94,48 @@ class Chat:
         
         self._append_text(f"FILE:{filename}", sender)
 
-    def receive(self) -> str:
-        if not self.messages_file.exists() or os.path.getsize(self.messages_file) == 0:
-            return ""
-            
-        with open(self.messages_file, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-            
-        if not lines:
-            return ""
-            
-        # We want the last "message". A message might span multiple lines.
-        # We find the last line that DOES NOT start with whitespace.
-        last_msg_start = -1
-        for i in range(len(lines) - 1, -1, -1):
-            line = lines[i]
-            if line and not (line.startswith("  ") or line.startswith("\t")):
-                last_msg_start = i
-                break
-                
-        if last_msg_start == -1:
-            return ""
-            
-        # Collect all lines from the last start to the end
-        msg_lines = lines[last_msg_start:]
-        full_text = "".join(msg_lines).strip()
-        
-        # Strip the [timestamp] Sender: prefix
+    def _strip_prefix(self, text: str) -> str:
+        full_text = text.strip()
         if "]" in full_text and ":" in full_text:
             # Find the first colon after the closing bracket
             bracket_end = full_text.find("]")
             colon_pos = full_text.find(":", bracket_end)
             if colon_pos != -1:
                 return full_text[colon_pos + 1:].strip()
-                
         return full_text
+
+    def receive(self) -> list[str]:
+        if not self.messages_file.exists() or os.path.getsize(self.messages_file) == 0:
+            return []
+            
+        with open(self.messages_file, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+            
+        if not lines:
+            return []
+
+        # Reset if the file was truncated or replaced
+        if len(lines) < self.last_read_line:
+            self.last_read_line = 0
+
+        # Group all lines into messages to find the correct start indices
+        all_msgs = []
+        start_idx = 0
+        for i in range(len(lines)):
+            line = lines[i]
+            if i > 0 and line and not (line.startswith("  ") or line.startswith("\t")):
+                all_msgs.append((start_idx, "".join(lines[start_idx:i])))
+                start_idx = i
+        all_msgs.append((start_idx, "".join(lines[start_idx:])))
+        
+        # Collect only messages that started after our last read position
+        new_messages = []
+        for start_idx, text in all_msgs:
+            if start_idx >= self.last_read_line:
+                new_messages.append(self._strip_prefix(text))
+        
+        self.last_read_line = len(lines)
+        return new_messages
 
     def _append_text(self, text: str, sender: str):
         timestamp = self._get_timestamp()

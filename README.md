@@ -37,8 +37,9 @@ plt.title("Analysis Trend")
 chat.sendPlot()
 
 # Check the last response/message in the chat
-last_msg = chat.receive()
-print(f"Last message: {last_msg}")
+last_messages = chat.receive()
+for msg in last_messages:
+    print(f"New message: {msg}")
 ```
 
 ## Features
