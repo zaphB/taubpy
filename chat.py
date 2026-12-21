@@ -1,6 +1,6 @@
 import os
 import shutil
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Union, BinaryIO
 
@@ -31,6 +31,8 @@ class Chat:
         
         # Track the last read line index to allow receiving multiple new messages
         self.last_read_line = 0
+        # Start loading from 1 hour before object creation
+        self.start_time = datetime.now() - timedelta(hours=1)
 
     def _get_media_dir(self) -> Path:
         # Logic mirrored from Rust: sanitized chat name + "-media"
@@ -129,10 +131,25 @@ class Chat:
         all_msgs.append((start_idx, "".join(lines[start_idx:])))
         
         # Collect only messages that started after our last read position
+        # AND are newer than self.start_time
         new_messages = []
         for start_idx, text in all_msgs:
             if start_idx >= self.last_read_line:
-                new_messages.append(self._strip_prefix(text))
+                # Parse timestamp from the first line: "[YYYY-MM-DD HH:MM:SS] ..."
+                try:
+                    if text.startswith("[") and "]" in text:
+                        ts_str = text[1:text.find("]")]
+                        ts_dt = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S")
+                        if ts_dt >= self.start_time:
+                            new_messages.append(self._strip_prefix(text))
+                    else:
+                        # If it doesn't match the expected format, we include it to be safe
+                        # or if we're already past the initial load phase
+                        if self.last_read_line > 0:
+                            new_messages.append(self._strip_prefix(text))
+                except (ValueError, IndexError):
+                    if self.last_read_line > 0:
+                        new_messages.append(self._strip_prefix(text))
         
         self.last_read_line = len(lines)
         return new_messages
