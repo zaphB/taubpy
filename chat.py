@@ -1,15 +1,46 @@
 import os
 import shutil
+import socket
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Union, BinaryIO
+from typing import Union, BinaryIO, List
 
 try:
     import matplotlib.pyplot as plt
 except ImportError:
     plt = None
 
+from . import state
+
 class Chat:
+    """
+    A class to interact with a Taubi chat mirror on the local filesystem.
+
+    Provides methods to send messages, upload files, and receive recent activity
+    from a chat stored as a text file or directory.
+
+    Parameters
+    ----------
+    path_to_chat : str
+        The path to the chat. Can be a directory (where it looks for 'messages.txt')
+        or a direct path to a .txt file.
+
+    Attributes
+    ----------
+    path : Path
+        The original path provided to the constructor.
+    root : Path
+        The root directory of the chat.
+    messages_file : Path
+        The path to the actual messages.txt file.
+    last_read_line : int
+        Index of the last read line to avoid duplicating messages on receive.
+    start_time : datetime
+        The timestamp from which messages should be loaded on the first receive call.
+    user_name : str or None
+        Per-chat override for the sender username.
+    """
+
     def __init__(self, path_to_chat: str):
         self.path = Path(path_to_chat)
         
@@ -33,10 +64,56 @@ class Chat:
         self.last_read_line = 0
         # Start loading from 1 hour before object creation
         self.start_time = datetime.now() - timedelta(hours=1)
+        self.user_name = None
+
+    def setName(self, name: str):
+        """
+        Sets a specific username for this chat instance.
+        
+        This override takes precedence over the global taupy.setName() setting.
+
+        Parameters
+        ----------
+        name : str
+            The username to use for this chat.
+        """
+        self.user_name = name
+
+    def _get_effective_sender(self, sender_override: str = None) -> str:
+        """
+        Determines the sender name to be used for a post, following a specific priority.
+        
+        Priority:
+        1. Explicit sender override passed to the send method.
+        2. Per-chat username set via Chat.setName().
+        3. Global username set via taupy.setName().
+        4. Default "User".
+        
+        The result is always formatted as 'username@hostname'.
+
+        Parameters
+        ----------
+        sender_override : str, optional
+            An explicit sender name to use for a single call.
+
+        Returns
+        -------
+        str
+            The formatted sender name (e.g., 'Alice@my-laptop').
+        """
+        user = sender_override or self.user_name or state.GLOBAL_USER or "User"
+        hostname = socket.gethostname()
+        return f"{user}@{hostname}"
 
     def _get_media_dir(self) -> Path:
-        # Logic mirrored from Rust: sanitized chat name + "-media"
-        # If it's a folder, we use the folder name. If it's a file, we use the filename without ext.
+        """
+        Determines and ensures the existence of the media directory for the chat.
+
+        Returns
+        -------
+        Path
+            The path to the media directory.
+        """
         if self.path.is_dir():
             name = self.root.name
         else:
@@ -51,16 +128,39 @@ class Chat:
         return media_dir
 
     def _get_timestamp(self) -> str:
+        """
+        Returns the current system time formatted for Taubi chat files.
+
+        Returns
+        -------
+        str
+            Timestamp string in format 'YYYY-MM-DD HH:MM:SS'.
+        """
         return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    def send(self, content: Union[str, BinaryIO], sender: str = "User"):
+    def send(self, content: Union[str, BinaryIO], sender: str = None):
+        """
+        Sends a message (text or file) to the chat.
+
+        Parameters
+        ----------
+        content : Union[str, BinaryIO]
+            The content to send. A string for text messages, or a binary file-like 
+            object (e.g., open(file, 'rb')) for file uploads.
+        sender : str, optional
+            Explicit sender name to use for this message. If None, the effective 
+            sender (per-chat or global) is used.
+
+        Raises
+        ------
+        TypeError
+            If content is neither a string nor a binary file-like object.
+        """
         if isinstance(content, str):
             self._append_text(content, sender)
         elif hasattr(content, "read"):
             # It's a file handle
             filename = f"{self._get_timestamp().replace(' ', '_').replace(':', '-')}_upload.bin"
-            # If it's a real file, try to get a better name, but we only have the handle here
-            # To be safe, we'll just use a timestamped name.
             media_path = self._get_media_dir() / filename
             with open(media_path, "wb") as f:
                 f.write(content.read())
@@ -68,12 +168,26 @@ class Chat:
         else:
             raise TypeError("content must be a string or a file-like object")
 
-    def sendFile(self, path_to_file: str, sender: str = "User"):
+    def sendFile(self, path_to_file: str, sender: str = None):
+        """
+        Uploads a file from the local filesystem to the chat's media directory.
+
+        Parameters
+        ----------
+        path_to_file : str
+            Absolute path to the file to be uploaded.
+        sender : str, optional
+            Explicit sender name to use for this message.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the specified file does not exist.
+        """
         file_path = Path(path_to_file)
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {path_to_file}")
             
-        # Timestamp prefix for the stored filename
         ts_prefix = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_")
         stored_name = ts_prefix + file_path.name
         
@@ -82,11 +196,23 @@ class Chat:
         
         self._append_text(f"FILE:{stored_name}", sender)
 
-    def sendPlot(self, sender: str = "User"):
+    def sendPlot(self, sender: str = None):
+        """
+        Saves the current active Matplotlib figure as an image and posts it to the chat.
+
+        Parameters
+        ----------
+        sender : str, optional
+            Explicit sender name to use for this message.
+
+        Raises
+        ------
+        ImportError
+            If matplotlib is not installed.
+        """
         if plt is None:
             raise ImportError("matplotlib is required for sendPlot()")
         
-        # Get current figure
         fig = plt.gcf()
         ts_prefix = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_")
         filename = f"{ts_prefix}plot.png"
@@ -97,16 +223,37 @@ class Chat:
         self._append_text(f"FILE:{filename}", sender)
 
     def _strip_prefix(self, text: str) -> str:
+        """
+        Removes the [timestamp] Sender: prefix from a chat line.
+
+        Parameters
+        ----------
+        text : str
+            The raw line from the chat file.
+
+        Returns
+        -------
+        str
+            The content of the message without the prefix.
+        """
         full_text = text.strip()
         if "]" in full_text and ":" in full_text:
-            # Find the first colon after the closing bracket
             bracket_end = full_text.find("]")
             colon_pos = full_text.find(":", bracket_end)
             if colon_pos != -1:
                 return full_text[colon_pos + 1:].strip()
         return full_text
 
-    def receive(self) -> list[str]:
+    def receive(self) -> List[str]:
+        """
+        Retrieves new messages since the last call to receive() or since 
+        the Chat object was created (minus one hour).
+
+        Returns
+        -------
+        List[str]
+            A list of messages, stripped of their metadata prefixes.
+        """
         if not self.messages_file.exists() or os.path.getsize(self.messages_file) == 0:
             return []
             
@@ -116,26 +263,21 @@ class Chat:
         if not lines:
             return []
 
-        # Reset if the file was truncated or replaced
         if len(lines) < self.last_read_line:
             self.last_read_line = 0
 
-        # Group all lines into messages to find the correct start indices
         all_msgs = []
         start_idx = 0
         for i in range(len(lines)):
             line = lines[i]
-            if i > 0 and line and not (line.startswith("  ") or line.startswith("\t")):
+            if i > 0 and line and not (line.startswith("  ") or line.startswith("\\t")):
                 all_msgs.append((start_idx, "".join(lines[start_idx:i])))
                 start_idx = i
         all_msgs.append((start_idx, "".join(lines[start_idx:])))
         
-        # Collect only messages that started after our last read position
-        # AND are newer than self.start_time
         new_messages = []
         for start_idx, text in all_msgs:
             if start_idx >= self.last_read_line:
-                # Parse timestamp from the first line: "[YYYY-MM-DD HH:MM:SS] ..."
                 try:
                     if text.startswith("[") and "]" in text:
                         ts_str = text[1:text.find("]")]
@@ -143,8 +285,6 @@ class Chat:
                         if ts_dt >= self.start_time:
                             new_messages.append(self._strip_prefix(text))
                     else:
-                        # If it doesn't match the expected format, we include it to be safe
-                        # or if we're already past the initial load phase
                         if self.last_read_line > 0:
                             new_messages.append(self._strip_prefix(text))
                 except (ValueError, IndexError):
@@ -154,16 +294,27 @@ class Chat:
         self.last_read_line = len(lines)
         return new_messages
 
-    def _append_text(self, text: str, sender: str):
+    def _append_text(self, text: str, sender_override: str = None):
+        """
+        Writes a formatted message line to the chat file.
+
+        Parameters
+        ----------
+        text : str
+            The message content to append.
+        sender_override : str, optional
+            Explicit sender name to use.
+        """
         timestamp = self._get_timestamp()
-        # Handle multi-line text
+        sender = self._get_effective_sender(sender_override)
+        
         lines = text.splitlines()
         if not lines:
             return
             
         formatted = f"[{timestamp}] {sender}: {lines[0]}"
         for line in lines[1:]:
-            formatted += f"\n  {line}"
+            formatted += f"\\n  {line}"
             
         with open(self.messages_file, "a", encoding="utf-8") as f:
-            f.write(formatted + "\n")
+            f.write(formatted + "\\n")
