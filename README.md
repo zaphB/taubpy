@@ -63,4 +63,4 @@ The project explores a workflow where:
 - **Linking**: Uses `FILE:filename` tokens.
 
 ##  Credits & Collaboration
-This project is a collaboration between a human creator and **Hermes**, an AI agent by Nous Research.
+This project is a collaboration between a human creator and **Hermes**, an AI agent by Nous Research (powered by google/gemma-4-31B-it).
