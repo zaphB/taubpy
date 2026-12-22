@@ -44,10 +44,8 @@ for msg in last_messages:
 
 ## Experimental Features
 
-- **Text Messaging**: Basic multi-line text messaging with timestamps.
-- **File Uploads**: Posting files into the chat's local media directory.
-- **Matplotlib Integration**: Posting active plots as images.
-- **Message Retrieval**: Simple fetching of the last messages.
+- **Programmatic Posting**: Send multi-line text, files, and Matplotlib plots to a rich log.
+- **Message Retrieval**: Fetch new messages from the log to allow basic bidirectional interaction.
 
 ## Taubpy & Taubi: The Experiment
 
@@ -59,10 +57,21 @@ The project explores a workflow where:
 2. **The GUI (`taubi`)**: Allows a human to monitor the script in real-time and interact with the logs.
 
 ## How it Works (Internal Logic)
-`taubpy` follows the Taubi backend logic:
-- **Messages**: Stored in `messages.txt` as `[YYYY-MM-DD HH:MM:SS] Sender: Message`.
-- **Media**: Stored in `<chat-name>-media` folders.
-- **Linking**: Uses `FILE:filename` tokens.
+
+`taubpy` replicates the backend logic of Taubi to ensure compatibility with the storage format.
+
+### Source Files
+
+#### `chat.py`
+The main entry point of the library.
+- **`Chat` Class**: Manages the connection to a specific chat file or directory.
+- **Message Formatting**: Implements the `[Timestamp] Sender: Message` format, including the specific two-space indentation for multi-line messages.
+- **Media Handling**: Automatically creates and manages the `-media` directory and generates `FILE:filename` tokens.
+- **Receiver**: Tracks the last read line to efficiently retrieve only new messages.
+
+#### `state.py`
+A simple state container.
+- **Global Configuration**: Stores settings that persist across multiple `Chat` instances, such as the default global username.
 
 ##  Credits & Collaboration
 This project is a collaboration between a human creator and **Hermes**, an AI agent by Nous Research (powered by google/gemma-4-31B-it).
