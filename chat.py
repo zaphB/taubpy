@@ -70,7 +70,7 @@ class Chat:
         """
         Sets a specific username for this chat instance.
         
-        This override takes precedence over the global taupy.setName() setting.
+        This override takes precedence over the global taubpy.setName() setting.
 
         Parameters
         ----------
@@ -86,7 +86,7 @@ class Chat:
         Priority:
         1. Explicit sender override passed to the send method.
         2. Per-chat username set via Chat.setName().
-        3. Global username set via taupy.setName().
+        3. Global username set via taubpy.setName().
         4. Default "User".
         
         The result is always formatted as 'username@hostname'.
