@@ -1,3 +1,10 @@
+"""
+The taubpy library provides a Pythonic interface to Taubi chat files.
+
+It allows users to read and write to chat logs that follow the rich log
+text format ([Timestamp] Sender: Message), handling multi-line messages,
+media uploads, and timestamp generation.
+"""
 import os
 import shutil
 import socket
@@ -14,7 +21,7 @@ from . import state
 
 class Chat:
     """
-    A class to interact with a Taubi chat mirror on the local filesystem.
+    A class to interact with a Taubi chat file or rich log on the local filesystem.
 
     Provides methods to send messages, upload files, and receive recent activity
     from a chat stored as a text file or directory.
@@ -159,8 +166,17 @@ class Chat:
         if isinstance(content, str):
             self._append_text(content, sender)
         elif hasattr(content, "read"):
-            # It's a file handle
-            filename = f"{self._get_timestamp().replace(' ', '_').replace(':', '-')}_upload.bin"
+            # It's a file handle. Keep the original extension (and stem)
+            # when the handle exposes its file name, so taubi can display
+            # the upload like a regular file instead of an opaque .bin.
+            source_name = getattr(content, "name", "")
+            if isinstance(source_name, (str, os.PathLike)) and str(source_name):
+                stem = Path(source_name).stem or "upload"
+                suffix = Path(source_name).suffix or ".bin"
+            else:
+                stem, suffix = "upload", ".bin"
+            ts_prefix = self._get_timestamp().replace(" ", "_").replace(":", "-") + "_"
+            filename = f"{ts_prefix}{stem}{suffix}"
             media_path = self._get_media_dir() / filename
             with open(media_path, "wb") as f:
                 f.write(content.read())
@@ -270,7 +286,7 @@ class Chat:
         start_idx = 0
         for i in range(len(lines)):
             line = lines[i]
-            if i > 0 and line and not (line.startswith("  ") or line.startswith("\\t")):
+            if i > 0 and line and not (line.startswith("  ") or line.startswith("\t")):
                 all_msgs.append((start_idx, "".join(lines[start_idx:i])))
                 start_idx = i
         all_msgs.append((start_idx, "".join(lines[start_idx:])))
@@ -314,7 +330,7 @@ class Chat:
             
         formatted = f"[{timestamp}] {sender}: {lines[0]}"
         for line in lines[1:]:
-            formatted += f"\\n  {line}"
+            formatted += f"\n  {line}"
             
         with open(self.messages_file, "a", encoding="utf-8") as f:
-            f.write(formatted + "\\n")
+            f.write(formatted + "\n")
