@@ -8,6 +8,8 @@ media uploads, and timestamp generation.
 import os
 import shutil
 import socket
+import random
+import string
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Union, BinaryIO, List
@@ -22,6 +24,12 @@ from . import state
 class Chat:
     """
     A class to interact with a Taubi chat file or rich log on the local filesystem.
+
+    IMPLEMENTATION NOTE:
+    To prevent filename collisions when multiple files are sent within the same second
+    (especially via sendPlot()), all uploaded media files are appended with a 
+    random 4-char alphanumeric suffix. This ensures that rapid-fire uploads 
+    don't overwrite each other.
 
     Provides methods to send messages, upload files, and receive recent activity
     from a chat stored as a text file or directory.
@@ -145,6 +153,10 @@ class Chat:
         """
         return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+    def _generate_suffix(self, length: int = 4) -> str:
+        """Generates a random alphanumeric suffix to prevent filename collisions."""
+        return ''.join(random.choices(string.ascii_letters + string.digits, k=length))
+
     def send(self, content: Union[str, BinaryIO], sender: str = None):
         """
         Sends a message (text or file) to the chat.
@@ -176,7 +188,7 @@ class Chat:
             else:
                 stem, suffix = "upload", ".bin"
             ts_prefix = self._get_timestamp().replace(" ", "_").replace(":", "-") + "_"
-            filename = f"{ts_prefix}{stem}{suffix}"
+            filename = f"{ts_prefix}{stem}_{self._generate_suffix()}{suffix}"
             media_path = self._get_media_dir() / filename
             with open(media_path, "wb") as f:
                 f.write(content.read())
@@ -205,7 +217,7 @@ class Chat:
             raise FileNotFoundError(f"File not found: {path_to_file}")
             
         ts_prefix = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_")
-        stored_name = ts_prefix + file_path.name
+        stored_name = f"{ts_prefix}{file_path.stem}_{self._generate_suffix()}{file_path.suffix}"
         
         media_path = self._get_media_dir() / stored_name
         shutil.copy2(file_path, media_path)
@@ -231,7 +243,7 @@ class Chat:
         
         fig = plt.gcf()
         ts_prefix = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_")
-        filename = f"{ts_prefix}plot.png"
+        filename = f"{ts_prefix}plot_{self._generate_suffix()}.png"
         
         media_path = self._get_media_dir() / filename
         fig.savefig(media_path)
