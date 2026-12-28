@@ -34,12 +34,6 @@ class Chat:
     Provides methods to send messages, upload files, and receive recent activity
     from a chat stored as a text file or directory.
 
-    Parameters
-    ----------
-    path_to_chat : str
-        The path to the chat. Can be a directory (where it looks for 'messages.txt')
-        or a direct path to a .txt file.
-
     Attributes
     ----------
     path : Path
@@ -57,6 +51,18 @@ class Chat:
     """
 
     def __init__(self, path_to_chat: str, ensure_exists: bool = False):
+    """
+    Initializes a Chat instance.
+
+    Parameters
+    ----------
+    path_to_chat : str
+        The path to the chat. Can be a directory (where it looks for 'messages.txt')
+        or a direct path to a .txt file.
+    ensure_exists : bool, optional
+        If True, creates the root directory and messages.txt if they are missing.
+        If False (default), raises FileNotFoundError if they don't exist.
+    """
         self.path = Path(path_to_chat)
         
         # Determine messages file and chat root
