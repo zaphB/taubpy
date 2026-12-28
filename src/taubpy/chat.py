@@ -56,7 +56,7 @@ class Chat:
         Per-chat override for the sender username.
     """
 
-    def __init__(self, path_to_chat: str):
+    def __init__(self, path_to_chat: str, ensure_exists: bool = True):
         self.path = Path(path_to_chat)
         
         # Determine messages file and chat root
@@ -69,10 +69,14 @@ class Chat:
         else:
             raise ValueError("path_to_chat must be a directory or a .txt file")
             
-        # Ensure files/folders exist
+        # Ensure files/folders exist or raise exception if requested
         if not self.root.exists():
+            if not ensure_exists:
+                raise FileNotFoundError(f"Chat root directory does not exist: {self.root}")
             self.root.mkdir(parents=True, exist_ok=True)
         if not self.messages_file.exists():
+            if not ensure_exists:
+                raise FileNotFoundError(f"Chat message file does not exist: {self.messages_file}")
             self.messages_file.touch()
         
         # Track the last read line index to allow receiving multiple new messages
