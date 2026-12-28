@@ -227,6 +227,7 @@ class Chat:
     def sendPlot(self, sender: str = None):
         """
         Saves the current active Matplotlib figure as an image and posts it to the chat.
+        Defaults to PDF, but uses JPG for large colormaps (>1000 elements) to prevent file size explosion.
 
         Parameters
         ----------
@@ -242,8 +243,24 @@ class Chat:
             raise ImportError("matplotlib is required for sendPlot()")
         
         fig = plt.gcf()
+        
+        # Check for large colormaps to avoid PDF size explosion
+        is_large = False
+        for ax in fig.get_axes():
+            for col in ax.collections:
+                if type(col).__name__ == 'QuadMesh':
+                    try:
+                        if col.get_array().size > 1000:
+                            is_large = True
+                            break
+                    except:
+                        pass
+            if is_large:
+                break
+        
+        ext = ".jpg" if is_large else ".pdf"
         ts_prefix = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_")
-        filename = f"{ts_prefix}plot_{self._generate_suffix()}.png"
+        filename = f"{ts_prefix}plot_{self._generate_suffix()}{ext}"
         
         media_path = self._get_media_dir() / filename
         fig.savefig(media_path)
