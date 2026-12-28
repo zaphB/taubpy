@@ -25,6 +25,7 @@ import matplotlib.pyplot as plt
 
 # Initialize a chat (or rich log)
 chat = taubpy.Chat("path/to/my_analysis_chat")
+# Tip: Use ensure_exists=True to automatically create the chat files if they are missing.
 
 # Send a text message
 chat.send("Starting experimental data analysis...")
