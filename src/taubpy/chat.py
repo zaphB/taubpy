@@ -56,7 +56,7 @@ class Chat:
         Per-chat override for the sender username.
     """
 
-    def __init__(self, path_to_chat: str, ensure_exists: bool = True):
+    def __init__(self, path_to_chat: str, ensure_exists: bool = False):
         self.path = Path(path_to_chat)
         
         # Determine messages file and chat root
