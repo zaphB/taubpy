@@ -257,7 +257,7 @@ class Chat:
                         if col.get_array().size > 1000:
                             is_large = True
                             break
-                    except:
+                    except Exception:
                         pass
             if is_large:
                 break
